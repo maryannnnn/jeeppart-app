@@ -12,6 +12,12 @@ import { cssVariables } from '@/cssVariables'
 
 const { breakpoints } = cssVariables
 
+function mediaSrc(url?: string | null) {
+  if (!url) return ''
+  if (url.startsWith('/') || url.startsWith('http://') || url.startsWith('https://')) return url
+  return `${process.env.NEXT_PUBLIC_SERVER_URL || ''}${url}`
+}
+
 export const Image: React.FC<MediaProps> = (props) => {
   const {
     alt: altFromProps,
@@ -35,21 +41,12 @@ export const Image: React.FC<MediaProps> = (props) => {
   let src: StaticImageData | string = srcFromProps || ''
 
   if (!src && resource && typeof resource === 'object') {
-    const {
-      alt: altFromResource,
-      filename: fullFilename,
-      height: fullHeight,
-      url,
-      width: fullWidth,
-    } = resource
+    const { alt: altFromResource, height: fullHeight, url, width: fullWidth } = resource
 
     width = widthFromProps ?? fullWidth
     height = heightFromProps ?? fullHeight
     alt = altFromResource
-
-    const filename = fullFilename
-
-    src = `${process.env.NEXT_PUBLIC_SERVER_URL}${url}`
+    src = mediaSrc(url)
   }
 
   // NOTE: this is used by the browser to determine which image to download at different screen sizes
