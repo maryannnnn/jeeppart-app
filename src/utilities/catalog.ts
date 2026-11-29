@@ -84,3 +84,36 @@ export async function getCategoryTree() {
   const categories = await getAllCategories()
   return buildCategoryTree(categories)
 }
+
+export function categoryHasProducts(node: CatalogNode, productCategoryIds: ReadonlySet<number>): boolean {
+  if (productCategoryIds.has(node.id)) return true
+  return node.children.some((child) => categoryHasProducts(child, productCategoryIds))
+}
+
+export async function getPublishedProductCategoryIds() {
+  const payload = await getPayload({ config: configPromise })
+  const products = await payload.find({
+    collection: 'products',
+    depth: 0,
+    limit: 500,
+    pagination: false,
+    select: {
+      categories: true,
+    },
+    where: {
+      _status: {
+        equals: 'published',
+      },
+    },
+  })
+  const ids = new Set<number>()
+
+  for (const product of products.docs) {
+    for (const category of product.categories || []) {
+      if (typeof category === 'number') ids.add(category)
+      else if (category && typeof category === 'object' && typeof category.id === 'number') ids.add(category.id)
+    }
+  }
+
+  return ids
+}

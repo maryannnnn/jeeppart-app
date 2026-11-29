@@ -9,6 +9,7 @@ import React, { Suspense } from 'react'
 import { VariantSelector } from './VariantSelector'
 import { useCurrency } from '@payloadcms/plugin-ecommerce/client/react'
 import { StockIndicator } from '@/components/product/StockIndicator'
+import { formatRub } from '@/utilities/product-href'
 
 export function ProductDescription({ product }: { product: Product }) {
   const { currency } = useCurrency()
@@ -54,12 +55,23 @@ export function ProductDescription({ product }: { product: Product }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between">
-        <h1 className="text-2xl font-medium">{product.title}</h1>
+        <h1 className="text-2xl font-medium">{product.longTitle || product.title}</h1>
         <div className="uppercase font-mono">
-          {hasVariants ? (
-            <Price highestAmount={highestAmount} lowestAmount={lowestAmount} />
+          {typeof product.priceInRUB === 'number' ? (
+            <span>{formatRub(product.priceInRUB)}</span>
           ) : (
-            <Price amount={amount} />
+            <>
+              {product.compareAtPriceInUSD ? (
+                <span className="mr-2 text-neutral-400 line-through">
+                  <Price amount={product.compareAtPriceInUSD} />
+                </span>
+              ) : null}
+              {hasVariants ? (
+                <Price highestAmount={highestAmount} lowestAmount={lowestAmount} />
+              ) : (
+                <Price amount={amount} />
+              )}
+            </>
           )}
         </div>
       </div>
@@ -77,9 +89,12 @@ export function ProductDescription({ product }: { product: Product }) {
         </>
       )}
       <div className="flex items-center justify-between">
-        <Suspense fallback={null}>
-          <StockIndicator product={product} />
-        </Suspense>
+        {product.leadTime ? <p className="text-sm text-neutral-500">Ожидание: {product.leadTime}</p> : null}
+        {product.inventory == null ? null : (
+          <Suspense fallback={null}>
+            <StockIndicator product={product} />
+          </Suspense>
+        )}
       </div>
 
       <div className="flex items-center justify-between">

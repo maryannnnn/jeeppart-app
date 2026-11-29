@@ -40,7 +40,7 @@ export function MobileNavigation() {
               >
                 <span className="inline-flex items-center gap-2">
                   <Car size={16} />
-                  {garage ? `${garage.modelName} ${garage.generationCode}` : 'Выбрать автомобиль'}
+                  {garage ? `${garage.familyTitle} ${garage.generationCode}` : 'Выбрать автомобиль'}
                 </span>
               </button>
               <div className="grid gap-1">

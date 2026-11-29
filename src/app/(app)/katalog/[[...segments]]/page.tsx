@@ -6,12 +6,16 @@ import { CategoryCard } from '@/components/catalog/CategoryCard'
 import { ProductListItem } from '@/components/catalog/ProductListItem'
 import type { Category } from '@/payload-types'
 import { findCategoryTrail, getCategoryTree } from '@/utilities/catalog'
+import { ProductScreen } from '@/components/product/ProductScreen'
+import { queryProductByPath } from '@/utilities/query-product'
+import { vehicleCatalogPath } from '@/components/storefront/catalog'
+import { resolveVehicleCatalog } from '@/utilities/vehicle-catalog-filter'
 import { getServerSideURL } from '@/utilities/getURL'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import React from 'react'
 
 export const dynamic = 'force-dynamic'
@@ -69,6 +73,22 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
     }
   }
 
+  const product = await queryProductByPath(canonicalPath)
+  if (product) {
+    return {
+      alternates: { canonical },
+      description: product.meta?.description || product.title,
+      robots: {
+        follow: false,
+        index: false,
+        noarchive: true,
+        noimageindex: true,
+        nosnippet: true,
+      },
+      title: product.meta?.title || product.longTitle || product.title,
+    }
+  }
+
   const trail = findCategoryTrail(tree, segments)
   if (!trail) return {}
 
@@ -93,18 +113,73 @@ export default async function CatalogPage({ params, searchParams }: Args) {
   const [{ segments = [] }, query] = await Promise.all([params, searchParams])
   const tree = await getCategoryTree()
   const pathname = segments.length ? `/katalog/${segments.join('/')}` : '/katalog'
+  const payload = await getPayload({ config: configPromise })
+  const catalogProduct = segments.length ? await queryProductByPath(pathname) : null
+  if (catalogProduct) return <ProductScreen product={catalogProduct} />
+  const vehicle = await resolveVehicleCatalog(payload, {
+    body: one(query.body),
+    generation: one(query.generation),
+    model: one(query.model),
+    trim: one(query.trim),
+    year: one(query.year),
+  })
+  if (vehicle?.found) {
+    const nextParams = new URLSearchParams()
+    const search = one(query.q)?.trim()
+    const sort = one(query.sort)
+    if (search) nextParams.set('q', search)
+    if (sort && sort !== 'title') nextParams.set('sort', sort)
+    const target = vehicleCatalogPath(vehicle.modelSlug, vehicle.generationCode, vehicle.year, segments.join('/'))
+    redirect(nextParams.size ? `${target}?${nextParams}` : target)
+  }
 
   if (!segments.length) {
+    const vehicleProducts = vehicle
+      ? await payload.find({
+          collection: 'products',
+          depth: 2,
+          draft: false,
+          limit: 12,
+          overrideAccess: false,
+          where: {
+            and: [
+              { _status: { equals: 'published' } },
+              { fitments: { in: vehicle.fitmentIds.length ? vehicle.fitmentIds : [-1] } },
+            ],
+          },
+        })
+      : null
+
     return (
-      <CatalogLayout activeHref={pathname} tree={tree}>
+      <CatalogLayout activeHref={pathname} query={vehicle?.query} tree={tree}>
+        <VehicleBanner pathname={pathname} vehicle={vehicle} />
         <h1 className="mb-6 text-3xl font-medium">Каталог</h1>
         <CategoryGrid
           categories={await categoriesWithMedia(tree.map((node) => node.id))}
-          hrefFor={(category) => {
+            hrefFor={(category) => {
             const node = tree.find((item) => item.id === category.id)
-            return node?.href || `/katalog/${category.slug}`
+            const href = node?.href || `/katalog/${category.slug}`
+            return vehicle?.query ? `${href}?${vehicle.query}` : href
           }}
         />
+        {vehicleProducts ? (
+          <section className="mt-10">
+            <h2 className="mb-4 text-xl font-medium">Подходящие товары</h2>
+            {vehicleProducts.docs.length > 0 ? (
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {vehicleProducts.docs.map((product) => (
+                  <ProductGridItem key={product.id} product={product} />
+                ))}
+              </div>
+            ) : (
+              <p>
+                {vehicle?.resolved
+                  ? 'Для выбранного автомобиля опубликованных товаров пока нет.'
+                  : 'Для выбранного сочетания нет проверенной совместимости, товары не показаны.'}
+              </p>
+            )}
+          </section>
+        ) : null}
       </CatalogLayout>
     )
   }
@@ -113,7 +188,6 @@ export default async function CatalogPage({ params, searchParams }: Args) {
   if (!trail) notFound()
 
   const current = trail[trail.length - 1]
-  const payload = await getPayload({ config: configPromise })
   const category = await payload.findByID({
     collection: 'categories',
     depth: 1,
@@ -130,11 +204,20 @@ export default async function CatalogPage({ params, searchParams }: Args) {
     q: search || undefined,
     sort: sort === 'title' ? undefined : sort,
     view: view === 'list' ? 'list' : undefined,
+    ...(vehicle
+      ? {
+          body: vehicle.bodySlug,
+          generation: vehicle.generationCode,
+          model: vehicle.modelSlug,
+          trim: vehicle.trimSlug,
+          year: String(vehicle.year),
+        }
+      : {}),
   }
 
   const products = await payload.find({
     collection: 'products',
-    depth: 1,
+    depth: 2,
     draft: false,
     limit: 12,
     overrideAccess: false,
@@ -144,12 +227,17 @@ export default async function CatalogPage({ params, searchParams }: Args) {
       and: [
         { _status: { equals: 'published' } },
         { categories: { contains: category.id } },
+        ...(vehicle ? [{ fitments: { in: vehicle.fitmentIds.length ? vehicle.fitmentIds : [-1] } }] : []),
         ...(search
           ? [
               {
-                title: {
-                  like: search,
-                },
+                or: [
+                  { title: { like: search } },
+                  { shopArticle: { like: search } },
+                  { oemNumber: { like: search } },
+                  { manufacturerPartNumber: { like: search } },
+                  { 'crossReferenceNumbers.number': { like: search } },
+                ],
               },
             ]
           : []),
@@ -194,7 +282,7 @@ export default async function CatalogPage({ params, searchParams }: Args) {
   }
 
   return (
-    <CatalogLayout activeHref={pathname} tree={tree}>
+    <CatalogLayout activeHref={pathname} query={vehicle?.query} tree={tree}>
       <script
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
         type="application/ld+json"
@@ -203,6 +291,7 @@ export default async function CatalogPage({ params, searchParams }: Args) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
         type="application/ld+json"
       />
+      <VehicleBanner pathname={pathname} vehicle={vehicle} />
       <Breadcrumbs items={crumbs} />
       <h1 className="mt-4 text-3xl font-medium">{category.title}</h1>
       {category.longTitle?.trim() ? (
@@ -225,9 +314,10 @@ export default async function CatalogPage({ params, searchParams }: Args) {
           <h2 className="mb-4 text-xl font-medium">Подкатегории</h2>
           <CategoryGrid
             categories={childCategories}
-            hrefFor={(item) =>
-              current.children.find((child) => child.id === item.id)?.href || pathname
-            }
+            hrefFor={(item) => {
+              const href = current.children.find((child) => child.id === item.id)?.href || pathname
+              return vehicle?.query ? `${href}?${vehicle.query}` : href
+            }}
           />
         </section>
       ) : null}
@@ -242,6 +332,15 @@ export default async function CatalogPage({ params, searchParams }: Args) {
               ) : null}
               {currentQuery.view ? (
                 <input name="view" type="hidden" value={currentQuery.view} />
+              ) : null}
+              {vehicle ? (
+                <>
+                  <input name="year" type="hidden" value={vehicle.year} />
+                  <input name="model" type="hidden" value={vehicle.modelSlug} />
+                  <input name="generation" type="hidden" value={vehicle.generationCode} />
+                  {vehicle.bodySlug ? <input name="body" type="hidden" value={vehicle.bodySlug} /> : null}
+                  {vehicle.trimSlug ? <input name="trim" type="hidden" value={vehicle.trimSlug} /> : null}
+                </>
               ) : null}
               <input
                 className="h-9 rounded-md border bg-transparent px-3 text-sm"
@@ -308,7 +407,13 @@ export default async function CatalogPage({ params, searchParams }: Args) {
             </div>
           )
         ) : (
-          <p>В этой категории пока нет товаров.</p>
+          <p>
+            {vehicle
+              ? vehicle.resolved
+                ? 'В этой категории нет опубликованных товаров для выбранного автомобиля.'
+                : 'Для выбранного сочетания нет проверенной совместимости, товары не показаны.'
+              : 'В этой категории пока нет товаров.'}
+          </p>
         )}
 
         {products.totalPages > 1 ? (
@@ -390,21 +495,77 @@ function CategoryGrid({
   )
 }
 
+function VehicleBanner({
+  pathname,
+  vehicle,
+}: {
+  pathname: string
+  vehicle: Awaited<ReturnType<typeof resolveVehicleCatalog>>
+}) {
+  if (!vehicle) return null
+  const base = new URLSearchParams({
+    generation: vehicle.generationCode,
+    model: vehicle.modelSlug,
+    year: String(vehicle.year),
+  })
+
+  return (
+    <section className="ds-card mb-6 rounded-[var(--ds-radius-lg)] p-4">
+      <p className="ds-caption">Автомобиль</p>
+      <p className="ds-h4">
+        Jeep {vehicle.modelTitle} {vehicle.generationCode} ({vehicle.year} г.)
+      </p>
+      {vehicle.resolved ? null : (
+        <p className="ds-caption mt-2">Для этого года, модели и поколения нет проверенного сочетания.</p>
+      )}
+      {vehicle.resolved && (vehicle.bodies.length > 0 || vehicle.trims.length > 0) ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link className="ds-btn ds-btn-secondary" href={`${pathname}?${base.toString()}`}>
+            Все варианты
+          </Link>
+          {vehicle.bodies.map((body) => (
+            <Link
+              className={body.slug === vehicle.bodySlug ? 'ds-btn ds-btn-primary' : 'ds-btn ds-btn-secondary'}
+              href={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(base), body: body.slug || '' })}`}
+              key={body.id}
+            >
+              {body.title}
+            </Link>
+          ))}
+          {vehicle.trims.map((trim) => (
+            <Link
+              className={trim.slug === vehicle.trimSlug ? 'ds-btn ds-btn-primary' : 'ds-btn ds-btn-secondary'}
+              href={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(base), trim: trim.slug || '' })}`}
+              key={trim.id}
+            >
+              {trim.title}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 async function CatalogLayout({
   activeHref,
   children,
+  query,
   tree,
 }: {
   activeHref: string
   children: React.ReactNode
+  query?: string
   tree: Awaited<ReturnType<typeof getCategoryTree>>
 }) {
   return (
-    <div className="container my-10 flex flex-col gap-8 md:flex-row">
+    <div className="ds-section">
+    <div className="ds-container flex flex-col gap-8 md:flex-row">
       <aside className="w-full shrink-0 md:w-72">
-        <CatalogMenu activeHref={activeHref} nodes={tree} />
+        <CatalogMenu activeHref={activeHref} nodes={tree} query={query} />
       </aside>
       <div className="min-w-0 flex-1">{children}</div>
+    </div>
     </div>
   )
 }

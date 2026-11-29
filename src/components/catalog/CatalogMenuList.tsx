@@ -9,9 +9,10 @@ import { cn } from '@/utilities/cn'
 type Props = {
   activeHref?: string
   nodes: CatalogNode[]
+  query?: string
 }
 
-export function CatalogMenuList({ activeHref, nodes }: Props) {
+export function CatalogMenuList({ activeHref, nodes, query }: Props) {
   return (
     <ul className="flex flex-col gap-1">
       {nodes.map((node) => {
@@ -28,7 +29,7 @@ export function CatalogMenuList({ activeHref, nodes }: Props) {
                   <span className="flex items-start justify-between gap-2">
                     <Link
                       className={cn('hover:underline', { 'font-semibold': isCurrent })}
-                      href={node.href}
+                      href={query ? `${node.href}?${query}` : node.href}
                       onClick={(event) => event.stopPropagation()}
                     >
                       {node.title}
@@ -39,13 +40,13 @@ export function CatalogMenuList({ activeHref, nodes }: Props) {
                   </span>
                 </summary>
                 <div className="mt-1 border-l pl-3">
-                  <CatalogMenuList activeHref={activeHref} nodes={node.children} />
+                  <CatalogMenuList activeHref={activeHref} nodes={node.children} query={query} />
                 </div>
               </details>
             ) : (
               <Link
                 className={cn('hover:underline', { 'font-semibold': isCurrent })}
-                href={node.href}
+                href={query ? `${node.href}?${query}` : node.href}
               >
                 {node.title}
               </Link>

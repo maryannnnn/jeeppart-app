@@ -28,6 +28,41 @@ export const EngineTypes: CollectionConfig = {
   defaultSort: 'displayOrder',
   fields: [
     { name: 'title', type: 'text', label: 'Title', required: true },
+    {
+      name: 'displacement',
+      type: 'text',
+      label: 'Объём',
+      required: false,
+      admin: { description: 'Необязательно. Не заполняется предположительно.' },
+    },
+    {
+      name: 'fuel',
+      type: 'select',
+      label: 'Топливо',
+      required: false,
+      options: [
+        { label: 'Бензин', value: 'gasoline' },
+        { label: 'Дизель', value: 'diesel' },
+        { label: 'Гибрид', value: 'hybrid' },
+      ],
+    },
+    {
+      name: 'engineCode',
+      type: 'text',
+      label: 'Обозначение двигателя',
+      required: false,
+    },
+    {
+      name: 'generations',
+      type: 'relationship',
+      relationTo: 'vehicle-generations',
+      hasMany: true,
+      label: 'Поколения',
+      required: false,
+      admin: {
+        description: 'Двигатель предлагается в товаре только для этих поколений. Пустой список ни к чему не привязывает двигатель.',
+      },
+    },
     { name: 'description', type: 'textarea', label: 'Description', required: false },
     { name: 'longTitle', type: 'text', label: 'Long Title', required: false },
     {

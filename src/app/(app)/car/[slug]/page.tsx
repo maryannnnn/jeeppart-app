@@ -146,7 +146,8 @@ export default async function VehicleModelPage({ params }: Args) {
   }
 
   return (
-    <div className="container my-10">
+    <div className="ds-section">
+    <div className="ds-container">
       <script
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
         type="application/ld+json"
@@ -169,7 +170,7 @@ export default async function VehicleModelPage({ params }: Args) {
           { title: model.title },
         ]}
       />
-      <h1 className="mt-4 text-3xl font-medium">{model.title}</h1>
+      <h1 className="ds-h1 mt-4">{model.title}</h1>
       {model.longTitle?.trim() ? (
         <h2 className="mt-2 text-xl text-neutral-700 dark:text-neutral-300">{model.longTitle}</h2>
       ) : null}
@@ -209,6 +210,7 @@ export default async function VehicleModelPage({ params }: Args) {
           <p>Для этой модели пока нет связанных товаров.</p>
         )}
       </section>
+    </div>
     </div>
   )
 }

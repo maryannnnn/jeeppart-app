@@ -19,10 +19,7 @@ export function CategoryCard({ category, href }: Props) {
   const description = category.description?.trim()
 
   return (
-    <Link
-      className="flex h-full flex-col rounded-2xl border p-4 transition hover:border-primary"
-      href={href}
-    >
+    <Link className="ds-card flex h-full flex-col rounded-[var(--ds-radius-lg)] p-4" href={href}>
       {image ? (
         <Media
           className="relative mb-4 aspect-[4/3] overflow-hidden rounded-xl bg-primary-foreground"
@@ -34,10 +31,8 @@ export function CategoryCard({ category, href }: Props) {
           {category.title}
         </div>
       )}
-      <h3 className="text-lg font-medium">{category.title}</h3>
-      {description ? (
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300">{description}</p>
-      ) : null}
+      <h3 className="ds-h4">{category.title}</h3>
+      {description ? <p className="ds-caption mt-2">{description}</p> : null}
     </Link>
   )
 }

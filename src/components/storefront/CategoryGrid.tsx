@@ -118,6 +118,11 @@ export function CategoryGrid({ categories }: { categories: StorefrontCategoryLin
   const [open, setOpen] = useState(false)
   const ordered = orderCategories(categories)
   const total = ordered.length
+  const visibleSystems = systems.filter((item) => {
+    if (item.id === 'all') return total > 0
+    return ordered.some((category) => (systemBySlug[category.slug] ?? 'service') === item.id)
+  })
+  if (total === 0) return null
 
   return (
     <section
@@ -133,8 +138,8 @@ export function CategoryGrid({ categories }: { categories: StorefrontCategoryLin
             <p className="ds-category-kicker">Группировка по инженерным системам и быстрый доступ</p>
           </div>
           <div className="ds-category-systems" role="group" aria-label="Фильтр по назначению">
-            {systems.map((item) => {
-              const count = item.id === 'all' ? total : ordered.filter((category) => systemBySlug[category.slug] === item.id).length
+            {visibleSystems.map((item) => {
+              const count = item.id === 'all' ? total : ordered.filter((category) => (systemBySlug[category.slug] ?? 'service') === item.id).length
               return (
                 <button
                   aria-pressed={system === item.id}

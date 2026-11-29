@@ -18,8 +18,13 @@ import { fileURLToPath } from 'url'
 import { Categories } from '@/collections/Categories'
 import { EngineTypes } from '@/collections/EngineTypes'
 import { Media } from '@/collections/Media'
+import { VehicleBodyStyles } from '@/collections/VehicleBodyStyles'
+import { VehicleFitments } from '@/collections/VehicleFitments'
+import { VehicleGenerations } from '@/collections/VehicleGenerations'
 import { VehicleMakes } from '@/collections/VehicleMakes'
+import { VehicleModelFamilies } from '@/collections/VehicleModelFamilies'
 import { VehicleModels } from '@/collections/VehicleModels'
+import { VehicleTrims } from '@/collections/VehicleTrims'
 import { VehicleYears } from '@/collections/VehicleYears'
 import { Pages } from '@/collections/Pages'
 import { Users } from '@/collections/Users'
@@ -42,7 +47,21 @@ export default buildConfig({
     },
     user: Users.slug,
   },
-  collections: [Users, Pages, Categories, VehicleMakes, VehicleYears, EngineTypes, VehicleModels, Media],
+  collections: [
+    Users,
+    Pages,
+    Categories,
+    VehicleMakes,
+    VehicleModelFamilies,
+    VehicleYears,
+    VehicleGenerations,
+    VehicleBodyStyles,
+    VehicleTrims,
+    VehicleFitments,
+    EngineTypes,
+    VehicleModels,
+    Media,
+  ],
   db: postgresAdapter({
     migrationDir: path.resolve(dirname, 'migrations'),
     pool: {

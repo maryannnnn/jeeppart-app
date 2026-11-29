@@ -76,7 +76,12 @@ export interface Config {
     pages: Page;
     categories: Category;
     'vehicle-makes': VehicleMake;
+    'vehicle-model-families': VehicleModelFamily;
     'vehicle-years': VehicleYear;
+    'vehicle-generations': VehicleGeneration;
+    'vehicle-body-styles': VehicleBodyStyle;
+    'vehicle-trims': VehicleTrim;
+    'vehicle-fitments': VehicleFitment;
     'engine-types': EngineType;
     'vehicle-models': VehicleModel;
     media: Media;
@@ -116,7 +121,12 @@ export interface Config {
     pages: PagesSelect<false> | PagesSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     'vehicle-makes': VehicleMakesSelect<false> | VehicleMakesSelect<true>;
+    'vehicle-model-families': VehicleModelFamiliesSelect<false> | VehicleModelFamiliesSelect<true>;
     'vehicle-years': VehicleYearsSelect<false> | VehicleYearsSelect<true>;
+    'vehicle-generations': VehicleGenerationsSelect<false> | VehicleGenerationsSelect<true>;
+    'vehicle-body-styles': VehicleBodyStylesSelect<false> | VehicleBodyStylesSelect<true>;
+    'vehicle-trims': VehicleTrimsSelect<false> | VehicleTrimsSelect<true>;
+    'vehicle-fitments': VehicleFitmentsSelect<false> | VehicleFitmentsSelect<true>;
     'engine-types': EngineTypesSelect<false> | EngineTypesSelect<true>;
     'vehicle-models': VehicleModelsSelect<false> | VehicleModelsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -277,7 +287,26 @@ export interface Order {
  */
 export interface Product {
   id: number;
+  /**
+   * Короткое название для карточек, каталога, корзины, поиска и быстрого просмотра.
+   */
   title: string;
+  /**
+   * H1 товарной страницы и HTML Title. Не подставляется в карточки и корзину.
+   */
+  longTitle?: string | null;
+  /**
+   * Полный путь без домена, как на прежнем сайте. Для перенесённых товаров slug не пересобирается из Long Title.
+   */
+  catalogPath?: string | null;
+  /**
+   * Цена в рублях с исходной страницы. В долларовое поле не пересчитывается.
+   */
+  priceInRUB?: number | null;
+  /**
+   * Как на исходной странице, например «0 дн.». Это не остаток на складе.
+   */
+  leadTime?: string | null;
   description?: {
     root: {
       type: string;
@@ -296,11 +325,66 @@ export interface Product {
   gallery?:
     | {
         image: number | Media;
+        /**
+         * Ссылка на видео этого кадра. Пустое поле означает обычную фотографию.
+         */
+        videoUrl?: string | null;
         variantOption?: (number | null) | VariantOption;
         id?: string | null;
       }[]
     | null;
   layout?: (CallToActionBlock | ContentBlock | MediaBlock)[] | null;
+  /**
+   * Внутренний номер товара, например 6208. Это не OEM и не номер производителя.
+   */
+  shopArticle?: string | null;
+  /**
+   * Основной оригинальный каталожный номер, например 68638526AA.
+   */
+  oemNumber?: string | null;
+  /**
+   * Отдельный номер производителя. Не подставляется из OEM автоматически.
+   */
+  manufacturerPartNumber?: string | null;
+  /**
+   * Каждый аналог хранится отдельно. В поле они стоят тегами в одну строку.
+   */
+  crossReferenceNumbers?:
+    | {
+        number: string;
+        id?: string | null;
+      }[]
+    | null;
+  categories?: (number | Category)[] | null;
+  fitmentSelection?: {
+    active?: boolean | null;
+    years?: (number | VehicleYear)[] | null;
+    models?: (number | VehicleModelFamily)[] | null;
+    generations?: (number | VehicleGeneration)[] | null;
+    bodyStyles?: (number | VehicleBodyStyle)[] | null;
+    trims?: (number | VehicleTrim)[] | null;
+    engines?: (number | EngineType)[] | null;
+  };
+  /**
+   * Заполняется из подбора выше. Пустой кузов, комплектация или двигатель означает отсутствие дополнительного ограничения.
+   */
+  fitments?: (number | VehicleFitment)[] | null;
+  /**
+   * Основная марка. У нового товара без выбранной марки подставляется Jeep.
+   */
+  vehicleMake?: (number | null) | VehicleMake;
+  /**
+   * Совместимость с поколениями. Годы выпуска берутся из выбранных моделей, отдельная связь товара с годами не создаётся.
+   */
+  compatibleVehicleModels?: (number | VehicleModel)[] | null;
+  /**
+   * Одна запчасть может подходить к нескольким типам двигателя.
+   */
+  engineTypes?: (number | EngineType)[] | null;
+  /**
+   * Необязательная прежняя цена рядом с текущей ценой товара. Пустое поле не показывается.
+   */
+  compareAtPriceInUSD?: number | null;
   inventory?: number | null;
   enableVariants?: boolean | null;
   variantTypes?: (number | VariantType)[] | null;
@@ -312,6 +396,16 @@ export interface Product {
   priceInUSDEnabled?: boolean | null;
   priceInUSD?: number | null;
   relatedProducts?: (number | Product)[] | null;
+  /**
+   * Отдельный блок на странице товара. Порядок строк — это порядок показа.
+   */
+  faq?:
+    | {
+        question: string;
+        answer: string;
+        id?: string | null;
+      }[]
+    | null;
   meta?: {
     title?: string | null;
     /**
@@ -320,22 +414,6 @@ export interface Product {
     image?: (number | null) | Media;
     description?: string | null;
   };
-  /**
-   * Основная марка автомобиля. У нового товара без выбранной марки подставляется Jeep.
-   */
-  vehicleMake?: (number | null) | VehicleMake;
-  /**
-   * Совместимые модели автомобилей. На странице модели показываются товары, у которых она выбрана.
-   */
-  compatibleVehicleModels?: (number | VehicleModel)[] | null;
-  /**
-   * Один или несколько типов двигателя. Прямая связь товара с годами выпуска не используется.
-   */
-  engineTypes?: (number | EngineType)[] | null;
-  /**
-   * Категории и подкатегории. Подкатегория — запись этой же коллекции с выбранным родителем. Отдельная коллекция подкатегорий не используется.
-   */
-  categories?: (number | Category)[] | null;
   /**
    * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
@@ -920,24 +998,44 @@ export interface Form {
   createdAt: string;
 }
 /**
+ * Общие годы выпуска для всех марок и моделей. Один год создаётся один раз. Публичные страницы годов не создаются.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "variants".
+ * via the `definition` "vehicle-years".
  */
-export interface Variant {
+export interface VehicleYear {
   id: number;
+  title: string;
+  year: number;
+  displayOrder?: number | null;
+  published?: boolean | null;
   /**
-   * Used for administrative purposes, not shown to customers. This is populated by default.
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
-  title?: string | null;
-  product: number | Product;
-  options: (number | VariantOption)[];
-  inventory?: number | null;
-  priceInUSDEnabled?: boolean | null;
-  priceInUSD?: number | null;
+  generateSlug?: boolean | null;
+  slug: string;
   updatedAt: string;
   createdAt: string;
-  deletedAt?: string | null;
-  _status?: ('draft' | 'published') | null;
+}
+/**
+ * Основные модели без поколения: Wrangler, Grand Cherokee, Cherokee. Конкретные страницы поколений остаются в Vehicle Models.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-model-families".
+ */
+export interface VehicleModelFamily {
+  id: number;
+  title: string;
+  make?: (number | null) | VehicleMake;
+  description?: string | null;
+  displayOrder?: number | null;
+  /**
+   * Slug задаётся вручную и не меняет адреса страниц поколений.
+   */
+  generateSlug?: boolean | null;
+  slug: string;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * Марки автомобилей для выбора в товарах и моделях. Публичные страницы марок не создаются.
@@ -957,6 +1055,141 @@ export interface VehicleMake {
    */
   generateSlug?: boolean | null;
   slug: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Внутренний справочник поколений. Публичные страницы поколений не создаются: десять страниц моделей остаются в Vehicle Models.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-generations".
+ */
+export interface VehicleGeneration {
+  id: number;
+  title: string;
+  /**
+   * Заводской код, например JK, JL или WK2. Это не комплектация.
+   */
+  code: string;
+  make: number | VehicleMake;
+  model: number | VehicleModelFamily;
+  yearFrom: number;
+  /**
+   * Последний год, для которого созданы сочетания. Пустое поле не используется в подборе.
+   */
+  yearTo?: number | null;
+  /**
+   * Год «до» — последний год справочника, а не подтверждённое окончание выпуска.
+   */
+  ongoing?: boolean | null;
+  active?: boolean | null;
+  sourceNote?: string | null;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Кузов — не поколение и не комплектация. Запись связывается только с теми поколениями, у которых такой кузов есть. Публичная страница не создаётся.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-body-styles".
+ */
+export interface VehicleBodyStyle {
+  id: number;
+  title: string;
+  description?: string | null;
+  generations?: (number | VehicleGeneration)[] | null;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Sport, Sahara и Rubicon — комплектации, а не поколения. Запись доступна только для связанных поколений. Публичная страница не создаётся.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-trims".
+ */
+export interface VehicleTrim {
+  id: number;
+  title: string;
+  description?: string | null;
+  generations?: (number | VehicleGeneration)[] | null;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Типы двигателей для классификации товаров. Это не технический справочник. Публичный адрес будет задан отдельно.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "engine-types".
+ */
+export interface EngineType {
+  id: number;
+  title: string;
+  /**
+   * Необязательно. Не заполняется предположительно.
+   */
+  displacement?: string | null;
+  fuel?: ('gasoline' | 'diesel' | 'hybrid') | null;
+  engineCode?: string | null;
+  /**
+   * Двигатель предлагается в товаре только для этих поколений. Пустой список ни к чему не привязывает двигатель.
+   */
+  generations?: (number | VehicleGeneration)[] | null;
+  description?: string | null;
+  longTitle?: string | null;
+  mainImage?: (number | null) | Media;
+  displayOrder?: number | null;
+  featured?: boolean | null;
+  published?: boolean | null;
+  /**
+   * Slug редактируется вручную и не меняется при правке названия.
+   */
+  generateSlug?: boolean | null;
+  /**
+   * Внутренний идентификатор. Публичный URL не создаётся, точный slug старого сайта можно вписать позже.
+   */
+  slug: string;
+  meta?: {
+    title?: string | null;
+    description?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Реальная комбинация марки, модели, поколения и года. Кузов, комплектация и двигатель необязательны. Публичные страницы не создаются.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-fitments".
+ */
+export interface VehicleFitment {
+  id: number;
+  label: string;
+  key: string;
+  make: number | VehicleMake;
+  model: number | VehicleModelFamily;
+  generation: number | VehicleGeneration;
+  year: number | VehicleYear;
+  bodyStyle?: (number | null) | VehicleBodyStyle;
+  trim?: (number | null) | VehicleTrim;
+  engine?: (number | null) | EngineType;
+  status: 'verified' | 'needs-review';
   updatedAt: string;
   createdAt: string;
 }
@@ -986,6 +1219,22 @@ export interface VehicleModel {
    */
   brand?: ('jeep' | 'hyundai') | null;
   make?: (number | null) | VehicleMake;
+  /**
+   * Основная модель, например Wrangler. Эта запись остаётся отдельной страницей поколения.
+   */
+  family?: (number | null) | VehicleModelFamily;
+  /**
+   * Связь страницы со справочником поколений. Адрес, название и фотографии этой страницы не меняются.
+   */
+  generationRecord?: (number | null) | VehicleGeneration;
+  /**
+   * Обозначение кузова, например JL или WK2. Публичный slug страницы не меняется.
+   */
+  generation?: string | null;
+  /**
+   * Двигатели, которые встречаются на этом поколении. У товара остаётся собственный выбор двигателей.
+   */
+  engineTypes?: (number | EngineType)[] | null;
   /**
    * Один и тот же год можно выбрать у разных моделей. Отдельные годы для каждой марки не создаются.
    */
@@ -1018,54 +1267,24 @@ export interface VehicleModel {
   createdAt: string;
 }
 /**
- * Общие годы выпуска для всех марок и моделей. Один год создаётся один раз. Публичные страницы годов не создаются.
- *
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "vehicle-years".
+ * via the `definition` "variants".
  */
-export interface VehicleYear {
+export interface Variant {
   id: number;
-  title: string;
-  year: number;
-  displayOrder?: number | null;
-  published?: boolean | null;
   /**
-   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   * Used for administrative purposes, not shown to customers. This is populated by default.
    */
-  generateSlug?: boolean | null;
-  slug: string;
+  title?: string | null;
+  product: number | Product;
+  options: (number | VariantOption)[];
+  inventory?: number | null;
+  priceInUSDEnabled?: boolean | null;
+  priceInUSD?: number | null;
   updatedAt: string;
   createdAt: string;
-}
-/**
- * Типы двигателей для классификации товаров. Это не технический справочник. Публичный адрес будет задан отдельно.
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "engine-types".
- */
-export interface EngineType {
-  id: number;
-  title: string;
-  description?: string | null;
-  longTitle?: string | null;
-  mainImage?: (number | null) | Media;
-  displayOrder?: number | null;
-  featured?: boolean | null;
-  published?: boolean | null;
-  /**
-   * Slug редактируется вручную и не меняется при правке названия.
-   */
-  generateSlug?: boolean | null;
-  /**
-   * Внутренний идентификатор. Публичный URL не создаётся, точный slug старого сайта можно вписать позже.
-   */
-  slug: string;
-  meta?: {
-    title?: string | null;
-    description?: string | null;
-  };
-  updatedAt: string;
-  createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1251,8 +1470,28 @@ export interface PayloadLockedDocument {
         value: number | VehicleMake;
       } | null)
     | ({
+        relationTo: 'vehicle-model-families';
+        value: number | VehicleModelFamily;
+      } | null)
+    | ({
         relationTo: 'vehicle-years';
         value: number | VehicleYear;
+      } | null)
+    | ({
+        relationTo: 'vehicle-generations';
+        value: number | VehicleGeneration;
+      } | null)
+    | ({
+        relationTo: 'vehicle-body-styles';
+        value: number | VehicleBodyStyle;
+      } | null)
+    | ({
+        relationTo: 'vehicle-trims';
+        value: number | VehicleTrim;
+      } | null)
+    | ({
+        relationTo: 'vehicle-fitments';
+        value: number | VehicleFitment;
       } | null)
     | ({
         relationTo: 'engine-types';
@@ -1588,6 +1827,20 @@ export interface VehicleMakesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-model-families_select".
+ */
+export interface VehicleModelFamiliesSelect<T extends boolean = true> {
+  title?: T;
+  make?: T;
+  description?: T;
+  displayOrder?: T;
+  generateSlug?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "vehicle-years_select".
  */
 export interface VehicleYearsSelect<T extends boolean = true> {
@@ -1602,10 +1855,79 @@ export interface VehicleYearsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-generations_select".
+ */
+export interface VehicleGenerationsSelect<T extends boolean = true> {
+  title?: T;
+  code?: T;
+  make?: T;
+  model?: T;
+  yearFrom?: T;
+  yearTo?: T;
+  ongoing?: T;
+  active?: T;
+  sourceNote?: T;
+  generateSlug?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-body-styles_select".
+ */
+export interface VehicleBodyStylesSelect<T extends boolean = true> {
+  title?: T;
+  description?: T;
+  generations?: T;
+  generateSlug?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-trims_select".
+ */
+export interface VehicleTrimsSelect<T extends boolean = true> {
+  title?: T;
+  description?: T;
+  generations?: T;
+  yearFrom?: T;
+  yearTo?: T;
+  generateSlug?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vehicle-fitments_select".
+ */
+export interface VehicleFitmentsSelect<T extends boolean = true> {
+  label?: T;
+  key?: T;
+  make?: T;
+  model?: T;
+  generation?: T;
+  year?: T;
+  bodyStyle?: T;
+  trim?: T;
+  engine?: T;
+  status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "engine-types_select".
  */
 export interface EngineTypesSelect<T extends boolean = true> {
   title?: T;
+  displacement?: T;
+  fuel?: T;
+  engineCode?: T;
+  generations?: T;
   description?: T;
   longTitle?: T;
   mainImage?: T;
@@ -1640,6 +1962,10 @@ export interface VehicleModelsSelect<T extends boolean = true> {
       };
   brand?: T;
   make?: T;
+  family?: T;
+  generationRecord?: T;
+  generation?: T;
+  engineTypes?: T;
   years?: T;
   doors?: T;
   yearFrom?: T;
@@ -1892,11 +2218,16 @@ export interface VariantOptionsSelect<T extends boolean = true> {
  */
 export interface ProductsSelect<T extends boolean = true> {
   title?: T;
+  longTitle?: T;
+  catalogPath?: T;
+  priceInRUB?: T;
+  leadTime?: T;
   description?: T;
   gallery?:
     | T
     | {
         image?: T;
+        videoUrl?: T;
         variantOption?: T;
         id?: T;
       };
@@ -1907,6 +2238,32 @@ export interface ProductsSelect<T extends boolean = true> {
         content?: T | ContentBlockSelect<T>;
         mediaBlock?: T | MediaBlockSelect<T>;
       };
+  shopArticle?: T;
+  oemNumber?: T;
+  manufacturerPartNumber?: T;
+  crossReferenceNumbers?:
+    | T
+    | {
+        number?: T;
+        id?: T;
+      };
+  categories?: T;
+  fitmentSelection?:
+    | T
+    | {
+        active?: T;
+        years?: T;
+        models?: T;
+        generations?: T;
+        bodyStyles?: T;
+        trims?: T;
+        engines?: T;
+      };
+  fitments?: T;
+  vehicleMake?: T;
+  compatibleVehicleModels?: T;
+  engineTypes?: T;
+  compareAtPriceInUSD?: T;
   inventory?: T;
   enableVariants?: T;
   variantTypes?: T;
@@ -1914,6 +2271,13 @@ export interface ProductsSelect<T extends boolean = true> {
   priceInUSDEnabled?: T;
   priceInUSD?: T;
   relatedProducts?: T;
+  faq?:
+    | T
+    | {
+        question?: T;
+        answer?: T;
+        id?: T;
+      };
   meta?:
     | T
     | {
@@ -1921,10 +2285,6 @@ export interface ProductsSelect<T extends boolean = true> {
         image?: T;
         description?: T;
       };
-  vehicleMake?: T;
-  compatibleVehicleModels?: T;
-  engineTypes?: T;
-  categories?: T;
   generateSlug?: T;
   slug?: T;
   updatedAt?: T;

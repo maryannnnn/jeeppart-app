@@ -1,8 +1,10 @@
 'use client'
 
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -10,61 +12,56 @@ import {
   type ReactNode,
 } from 'react'
 
-import { DEFAULT_THEME_ID, getTheme, themes, type StoreTheme, type ThemeId } from '@/design-system'
 import {
-  demoProducts,
-  findGeneration,
-  modelsForYear,
+  familiesForYear,
+  formatMoney,
+  garageFromGeneration,
+  generationsFor,
+  initialDraft,
   productMatchesQuery,
-  representativeYear,
-  type DemoProduct,
-} from '@/components/storefront/data/demo-catalog'
+  type CatalogProduct,
+  type FitmentData,
+  type GarageVehicle,
+  type VehicleDraft,
+} from '@/components/storefront/catalog'
+import { DEFAULT_THEME_ID, getTheme, themes, type StoreTheme, type ThemeId } from '@/design-system'
+import { formatRub } from '@/utilities/product-href'
+import type { Cart, Product } from '@/payload-types'
 
-export type VehicleDraft = {
-  year: number
-  makeId: string
-  modelId: string
-  generationId: string
-}
+export type { CatalogProduct, FitmentData, GarageVehicle, VehicleDraft }
 
-export type GarageVehicle = {
-  year: number
-  makeId: string
-  makeName: string
-  modelId: string
-  modelName: string
-  generationId: string
-  generationCode: string
-  yearsLabel: string
-}
+type CartLine = NonNullable<Cart['items']>[number]
 
-export type CartLine = {
-  productId: string
+export type ShopCartLine = {
+  key: string
+  title: string
+  oem: string
+  price: number | null
+  priceRub: number | null
   quantity: number
+  raw: CartLine
 }
 
 type StorefrontContextValue = {
   theme: StoreTheme
   themes: StoreTheme[]
   setThemeId: (id: ThemeId) => void
+  fitment: FitmentData
   draft: VehicleDraft
   setDraft: (patch: Partial<VehicleDraft>) => void
   garage: GarageVehicle | null
   onlyCompatible: boolean
   setOnlyCompatible: (value: boolean) => void
   applyDraft: () => void
-  applyGeneration: (generationId: string) => void
+  adoptGarage: (vehicle: GarageVehicle) => void
   resetGarage: () => void
   searchQuery: string
   setSearchQuery: (value: string) => void
   searchOpen: boolean
   setSearchOpen: (value: boolean) => void
-  searchResults: DemoProduct[]
-  categoryId: string
-  setCategoryId: (id: string) => void
-  visibleProducts: DemoProduct[]
-  quickView: DemoProduct | null
-  openQuickView: (id: string) => void
+  visibleProducts: CatalogProduct[]
+  quickView: CatalogProduct | null
+  openQuickView: (id: number) => void
   closeQuickView: () => void
   cartOpen: boolean
   setCartOpen: (value: boolean) => void
@@ -72,57 +69,102 @@ type StorefrontContextValue = {
   setMobileOpen: (value: boolean) => void
   garageOpen: boolean
   setGarageOpen: (value: boolean) => void
-  cart: Array<CartLine & { product: DemoProduct }>
+  cart: ShopCartLine[]
   cartCount: number
-  cartTotal: number
-  addToCart: (productId: string) => void
-  changeQuantity: (productId: string, delta: number) => void
-  removeFromCart: (productId: string) => void
+  cartTotalLabel: string
+  addToCart: (productId: number, quantity?: number) => void
+  changeQuantity: (line: ShopCartLine, delta: number) => void
+  removeFromCart: (line: ShopCartLine) => void
   toast: string | null
   notify: (message: string) => void
-  fitment: (product: DemoProduct) => { status: 'fit' | 'not-fit'; text: string } | null
+  fitmentStatus: (product: CatalogProduct) => { status: 'fit' | 'not-fit'; text: string } | null
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null)
+const THEME_STORAGE_KEY = 'jeep-storefront-theme'
+const GARAGE_STORAGE_KEY = 'jeep-storefront-garage'
 
-const initialDraft: VehicleDraft = {
-  year: 2021,
-  makeId: 'jeep',
-  modelId: 'wrangler',
-  generationId: 'wrangler-jl',
+function isThemeId(value: string): value is ThemeId {
+  return themes.some((theme) => theme.id === value)
 }
 
-function garageFromGeneration(generationId: string, year: number): GarageVehicle | null {
-  const generation = findGeneration(generationId)
-  if (!generation) return null
+function productOf(line: CartLine): Product | null {
+  return line.product && typeof line.product === 'object' ? line.product : null
+}
+
+function toShopLine(line: CartLine, index: number): ShopCartLine {
+  const product = productOf(line)
+  const variant = line.variant && typeof line.variant === 'object' ? line.variant : null
+  const price =
+    typeof variant?.priceInUSD === 'number'
+      ? variant.priceInUSD
+      : typeof product?.priceInUSD === 'number'
+        ? product.priceInUSD
+        : null
 
   return {
-    year,
-    makeId: generation.makeId,
-    makeName: generation.makeName,
-    modelId: generation.modelId,
-    modelName: generation.modelName,
-    generationId: generation.id,
-    generationCode: generation.code,
-    yearsLabel: generation.yearsLabel,
+    key: line.id || `${index}`,
+    title: product?.title || 'Товар',
+    oem: product?.oemNumber || product?.shopArticle || '',
+    price,
+    priceRub: typeof product?.priceInRUB === 'number' ? product.priceInRUB : null,
+    quantity: line.quantity,
+    raw: line,
   }
 }
 
-export function StorefrontProvider({ children }: { children: ReactNode }) {
-  const [themeId, setThemeId] = useState(DEFAULT_THEME_ID)
-  const [draft, setDraftState] = useState<VehicleDraft>(initialDraft)
+export function StorefrontProvider({
+  children,
+  fitment,
+  products,
+}: {
+  children: ReactNode
+  fitment: FitmentData
+  products: CatalogProduct[]
+}) {
+  const { addItem, cart: shopCart, decrementItem, incrementItem, removeItem } = useCart()
+  const [themeId, setThemeIdState] = useState(DEFAULT_THEME_ID)
+  const [draft, setDraftState] = useState<VehicleDraft>(() => initialDraft(fitment))
   const [garage, setGarage] = useState<GarageVehicle | null>(null)
   const [onlyCompatible, setOnlyCompatible] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [categoryId, setCategoryId] = useState('all')
-  const [quickViewId, setQuickViewId] = useState<string | null>(null)
+  const [quickViewId, setQuickViewId] = useState<number | null>(null)
   const [cartOpen, setCartOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [garageOpen, setGarageOpen] = useState(false)
-  const [cartLines, setCartLines] = useState<CartLine[]>([])
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
+    if (savedTheme && isThemeId(savedTheme)) setThemeIdState(savedTheme)
+
+    const savedGarage = window.localStorage.getItem(GARAGE_STORAGE_KEY)
+    if (!savedGarage) return
+    try {
+      const parsed = JSON.parse(savedGarage) as GarageVehicle
+      const restored = garageFromGeneration(fitment, parsed.generationId, parsed.year)
+      if (!restored) {
+        window.localStorage.removeItem(GARAGE_STORAGE_KEY)
+        return
+      }
+      setGarage(restored)
+      setOnlyCompatible(true)
+      setDraftState({
+        year: restored.year,
+        familyId: restored.familyId,
+        generationId: restored.generationId,
+      })
+    } catch {
+      window.localStorage.removeItem(GARAGE_STORAGE_KEY)
+    }
+  }, [fitment])
+
+  const setThemeId = (id: ThemeId) => {
+    setThemeIdState(id)
+    window.localStorage.setItem(THEME_STORAGE_KEY, id)
+  }
 
   const notify = (message: string) => {
     setToast(message)
@@ -132,127 +174,102 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
 
   const setDraft = (patch: Partial<VehicleDraft>) => {
     setDraftState((current) => {
-      const next = { ...current, ...patch, makeId: 'jeep' }
-      if (patch.generationId) {
-        const chosen = findGeneration(patch.generationId)
-        if (!chosen) return next
-        const year =
-          next.year >= chosen.yearFrom && next.year <= chosen.yearTo
-            ? next.year
-            : representativeYear(chosen)
-        return { ...next, year, modelId: chosen.modelId, generationId: chosen.id }
+      const next = { ...current, ...patch }
+      if (patch.familyId != null && patch.generationId == null) {
+        next.generationId = generationsFor(fitment, next.year, next.familyId)[0]?.id ?? null
       }
-      const options = modelsForYear(next.year)
-      const model = options.find((item) => item.id === next.modelId) ?? options[0]
-      if (!model) return { ...next, modelId: '', generationId: '' }
-      const generation =
-        model.generations.find((item) => item.id === next.generationId) ?? model.generations[0]
-      return { ...next, modelId: model.id, generationId: generation.id }
+      if (patch.year != null && patch.familyId == null && patch.generationId == null) {
+        const familyId = familiesForYear(fitment, next.year)[0]?.id ?? null
+        next.familyId = familyId
+        next.generationId = generationsFor(fitment, next.year, familyId)[0]?.id ?? null
+      }
+      return next
     })
   }
 
-  const applyGarage = (generationId: string, year: number, message: string) => {
-    const nextGarage = garageFromGeneration(generationId, year)
-    if (!nextGarage) return
-    setDraftState({
-      year,
-      makeId: nextGarage.makeId,
-      modelId: nextGarage.modelId,
-      generationId: nextGarage.generationId,
-    })
-    setGarage(nextGarage)
-    setOnlyCompatible(true)
-    setGarageOpen(false)
-    setMobileOpen(false)
-    notify(message)
+  const rememberGarage = (next: GarageVehicle | null) => {
+    setGarage(next)
+    if (next) window.localStorage.setItem(GARAGE_STORAGE_KEY, JSON.stringify(next))
+    else window.localStorage.removeItem(GARAGE_STORAGE_KEY)
   }
 
   const applyDraft = () => {
-    applyGarage(
-      draft.generationId,
-      draft.year,
-      `Гараж активирован: Jeep ${labelFor(draft.generationId)} (${draft.year} г.).`,
-    )
-    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (draft.generationId == null) return
+    const next = garageFromGeneration(fitment, draft.generationId, draft.year)
+    if (!next) return
+    rememberGarage(next)
+    setOnlyCompatible(true)
+    setGarageOpen(false)
+    setMobileOpen(false)
+    notify(`Гараж: Jeep ${next.familyTitle} ${next.generationCode} (${next.year} г.).`)
+    window.location.assign(next.href)
   }
 
-  const applyGeneration = (generationId: string) => {
-    const generation = findGeneration(generationId)
-    if (!generation) return
-    const year = representativeYear(generation)
-    applyGarage(
-      generationId,
-      year,
-      `Гараж активирован: ${generation.makeName} ${generation.modelName} ${generation.code} (${year} г.).`,
-    )
-  }
+  const adoptGarage = useCallback((next: GarageVehicle) => {
+    setGarage(next)
+    window.localStorage.setItem(GARAGE_STORAGE_KEY, JSON.stringify(next))
+    setOnlyCompatible(true)
+    setDraftState({
+      year: next.year,
+      familyId: next.familyId,
+      generationId: next.generationId,
+    })
+  }, [])
 
   const resetGarage = () => {
-    setGarage(null)
+    rememberGarage(null)
     setOnlyCompatible(false)
-    notify('Гараж сброшен. Показывается вся номенклатура.')
+    notify('Гараж сброшен. Показаны опубликованные товары.')
+    if (window.location.pathname.startsWith('/katalog/avto')) window.location.assign('/katalog')
   }
-
-  const searchResults = useMemo(() => {
-    const query = searchQuery.trim()
-    if (query.length < 1) return []
-    return demoProducts.filter((product) => productMatchesQuery(product, query))
-  }, [searchQuery])
 
   const visibleProducts = useMemo(() => {
-    return demoProducts.filter((product) => {
-      if (categoryId !== 'all' && product.categoryId !== categoryId) return false
-      if (onlyCompatible && garage) {
-        const matchesGeneration = product.generationIds.includes(garage.generationId)
-        const matchesYear = garage.year >= product.yearFrom && garage.year <= product.yearTo
-        if (!matchesGeneration || !matchesYear) return false
+    return products.filter((product) => {
+      if (
+        onlyCompatible &&
+        garage &&
+        (!product.fitmentGenerationIds.includes(garage.generationId) ||
+          !product.fitmentYears.includes(garage.year))
+      ) {
+        return false
       }
-      if (searchQuery.trim()) return productMatchesQuery(product, searchQuery)
-      return true
+      return productMatchesQuery(product, searchQuery)
     })
-  }, [categoryId, garage, onlyCompatible, searchQuery])
+  }, [garage, onlyCompatible, products, searchQuery])
 
-  const cart = cartLines.flatMap((line) => {
-    const product = demoProducts.find((item) => item.id === line.productId)
-    return product ? [{ ...line, product }] : []
-  })
+  const cart = (shopCart?.items || []).map(toShopLine)
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0)
-  const cartTotal = cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0)
+  const rubTotal =
+    cart.length > 0 && cart.every((line) => line.priceRub != null)
+      ? cart.reduce((sum, line) => sum + (line.priceRub || 0) * line.quantity, 0)
+      : null
+  const cartTotal =
+    typeof shopCart?.subtotal === 'number'
+      ? shopCart.subtotal
+      : cart.reduce((sum, line) => sum + (line.price || 0) * line.quantity, 0)
 
-  const addToCart = (productId: string) => {
-    const product = demoProducts.find((item) => item.id === productId)
-    if (!product) return
-    setCartLines((current) => {
-      const existing = current.find((line) => line.productId === productId)
-      if (!existing) return [...current, { productId, quantity: 1 }]
-      return current.map((line) =>
-        line.productId === productId ? { ...line, quantity: line.quantity + 1 } : line,
-      )
-    })
-    notify(`«${product.name}» добавлен в демонстрационную корзину`)
-  }
-
-  const changeQuantity = (productId: string, delta: number) => {
-    setCartLines((current) =>
-      current.flatMap((line) => {
-        if (line.productId !== productId) return [line]
-        const quantity = line.quantity + delta
-        return quantity > 0 ? [{ ...line, quantity }] : []
-      }),
+  const addToCart = (productId: number, quantity = 1) => {
+    void addItem({ product: productId }, quantity).then(
+      () => {
+        notify('Товар добавлен в корзину')
+        setCartOpen(true)
+      },
+      () => notify('Не удалось добавить товар. Проверьте наличие.'),
     )
   }
 
-  const removeFromCart = (productId: string) => {
-    setCartLines((current) => current.filter((line) => line.productId !== productId))
+  const changeQuantity = (line: ShopCartLine, delta: number) => {
+    if (!line.raw.id) return
+    if (delta > 0) void incrementItem(line.raw.id)
+    else void decrementItem(line.raw.id)
   }
 
-  const openQuickView = (id: string) => {
-    setQuickViewId(id)
-    setSearchOpen(false)
+  const removeFromCart = (line: ShopCartLine) => {
+    if (line.raw.id) void removeItem(line.raw.id)
   }
 
   useEffect(() => {
-    const locked = cartOpen || mobileOpen || garageOpen || Boolean(quickViewId)
+    const locked = cartOpen || mobileOpen || garageOpen || quickViewId != null
     const previous = document.body.style.overflow
     document.body.style.overflow = locked ? 'hidden' : previous
     return () => {
@@ -283,24 +300,25 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     theme: getTheme(themeId),
     themes,
     setThemeId,
+    fitment,
     draft,
     setDraft,
     garage,
     onlyCompatible,
     setOnlyCompatible,
     applyDraft,
-    applyGeneration,
+    adoptGarage,
     resetGarage,
     searchQuery,
     setSearchQuery,
     searchOpen,
     setSearchOpen,
-    searchResults,
-    categoryId,
-    setCategoryId,
     visibleProducts,
-    quickView: demoProducts.find((product) => product.id === quickViewId) ?? null,
-    openQuickView,
+    quickView: products.find((product) => product.id === quickViewId) ?? null,
+    openQuickView: (id) => {
+      setQuickViewId(id)
+      setSearchOpen(false)
+    },
     closeQuickView: () => setQuickViewId(null),
     cartOpen,
     setCartOpen,
@@ -310,21 +328,20 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     setGarageOpen,
     cart,
     cartCount,
-    cartTotal,
+    cartTotalLabel: rubTotal != null ? formatRub(rubTotal) : formatMoney(cartTotal),
     addToCart,
     changeQuantity,
     removeFromCart,
     toast,
     notify,
-    fitment: (product) => {
+    fitmentStatus: (product) => {
       if (!garage) return null
-      const matchesGeneration = product.generationIds.includes(garage.generationId)
-      const matchesYear = garage.year >= product.yearFrom && garage.year <= product.yearTo
-      const label = `${garage.makeName} ${garage.modelName} ${garage.generationCode} (${garage.year} г.)`
-      if (matchesGeneration && matchesYear) {
-        return { status: 'fit', text: `Подходит на ваш ${label}` }
-      }
-      return { status: 'not-fit', text: `Не подходит для ${label}` }
+      const label = `Jeep ${garage.familyTitle} ${garage.generationCode} (${garage.year} г.)`
+      const matches =
+        product.fitmentGenerationIds.includes(garage.generationId) &&
+        product.fitmentYears.includes(garage.year)
+      if (matches) return { status: 'fit', text: `Применимость: Jeep ${garage.familyTitle} ${garage.generationCode}, ${garage.year}` }
+      return { status: 'not-fit', text: `Не связано с ${label}` }
     },
   }
 
@@ -335,10 +352,4 @@ export function useStorefront() {
   const value = useContext(StorefrontContext)
   if (!value) throw new Error('useStorefront must be used within StorefrontProvider')
   return value
-}
-
-function labelFor(generationId: string): string {
-  const generation = findGeneration(generationId)
-  if (!generation) return 'Jeep'
-  return `${generation.modelName} ${generation.code}`
 }

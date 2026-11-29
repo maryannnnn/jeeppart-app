@@ -8,7 +8,7 @@ export function GarageStatusBanner() {
   const { garage, onlyCompatible, setOnlyCompatible, resetGarage } = useStorefront()
   if (!garage) return null
 
-  const name = `${garage.makeName} ${garage.modelName} ${garage.generationCode}`
+  const name = `Jeep ${garage.familyTitle} ${garage.generationCode}`
 
   return (
     <div className="ds-fitment-filter">

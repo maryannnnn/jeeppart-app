@@ -90,6 +90,47 @@ export const VehicleModels: CollectionConfig = {
       required: false,
     },
     {
+      name: 'family',
+      type: 'relationship',
+      relationTo: 'vehicle-model-families',
+      label: 'Model Family',
+      required: false,
+      admin: {
+        description: 'Основная модель, например Wrangler. Эта запись остаётся отдельной страницей поколения.',
+      },
+    },
+    {
+      name: 'generationRecord',
+      type: 'relationship',
+      relationTo: 'vehicle-generations',
+      label: 'Поколение из справочника',
+      required: false,
+      admin: {
+        description:
+          'Связь страницы со справочником поколений. Адрес, название и фотографии этой страницы не меняются.',
+      },
+    },
+    {
+      name: 'generation',
+      type: 'text',
+      label: 'Generation',
+      required: false,
+      admin: {
+        description: 'Обозначение кузова, например JL или WK2. Публичный slug страницы не меняется.',
+      },
+    },
+    {
+      name: 'engineTypes',
+      type: 'relationship',
+      relationTo: 'engine-types',
+      hasMany: true,
+      label: 'Engine Types',
+      required: false,
+      admin: {
+        description: 'Двигатели, которые встречаются на этом поколении. У товара остаётся собственный выбор двигателей.',
+      },
+    },
+    {
       name: 'years',
       type: 'relationship',
       relationTo: 'vehicle-years',

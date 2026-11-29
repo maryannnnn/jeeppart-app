@@ -6,13 +6,13 @@ import { useStorefront } from '@/components/storefront/storefront-context'
 export function ProductGrid() {
   const { visibleProducts, garage, onlyCompatible, searchQuery } = useStorefront()
   const vehicle = garage
-    ? `${garage.makeName} ${garage.modelName} ${garage.generationCode}`
+    ? `Jeep ${garage.familyTitle} ${garage.generationCode}`
     : ''
   const note = searchQuery.trim()
     ? `Поиск: «${searchQuery.trim()}».`
     : onlyCompatible && garage
-      ? `Детали с подтверждённой совместимостью для ${vehicle}`
-      : 'Оригиналы Mopar и альтернативы с независимыми тестами.'
+      ? `Товары, связанные с ${vehicle}`
+      : 'Опубликованные товары.'
 
   return (
     <section className="ds-section" id="catalog">
@@ -32,8 +32,12 @@ export function ProductGrid() {
           </div>
         ) : (
           <div className="ds-card rounded-[var(--ds-radius-lg)] px-4 py-10 text-center">
-            <p className="ds-h4">Для этого Jeep ничего не найдено</p>
-            <p className="ds-caption mt-2">Смените категорию, сбросьте гараж или очистите поиск.</p>
+            <p className="ds-h4">
+              {!searchQuery.trim() && !garage
+                ? 'Опубликованных товаров пока нет'
+                : 'По этому запросу ничего не найдено'}
+            </p>
+            <p className="ds-caption mt-2">Сбросьте гараж или очистите поиск.</p>
           </div>
         )}
       </div>

@@ -7,7 +7,8 @@ import { CheckoutPage } from '@/components/checkout/CheckoutPage'
 
 export default function Checkout() {
   return (
-    <div className="container min-h-[90vh] flex">
+    <div className="ds-section">
+    <div className="ds-container flex min-h-[70vh] flex-col">
       {!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY && (
         <div>
           <Fragment>
@@ -35,6 +36,7 @@ export default function Checkout() {
       <h1 className="sr-only">Checkout</h1>
 
       <CheckoutPage />
+    </div>
     </div>
   )
 }

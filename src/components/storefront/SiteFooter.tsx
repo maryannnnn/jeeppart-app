@@ -5,7 +5,7 @@ export function SiteFooter() {
         <div>
           <p className="ds-h4">JEEP-PART.RU</p>
           <p className="ds-caption mt-2 text-[var(--ds-header-muted)]">
-            Демонстрационная витрина. Каталог, наличие и заказы на этом этапе не подключены.
+            Каталог, подбор по модели и корзина подключены к магазину.
           </p>
         </div>
         <div>

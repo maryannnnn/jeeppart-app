@@ -1,23 +1,41 @@
 'use client'
 
 import { Search, X } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import Link from 'next/link'
+import { useEffect, useId, useRef, useState } from 'react'
 
-import { formatPrice } from '@/components/storefront/data/demo-catalog'
+import { formatMoney } from '@/components/storefront/catalog'
+import { formatRub } from '@/utilities/product-href'
+import { searchCatalog, type CatalogSearchHit } from '@/components/storefront/search-catalog'
 import { useStorefront } from '@/components/storefront/storefront-context'
 
 export function SearchAutocomplete({ inline = false }: { inline?: boolean }) {
   const inputId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
-  const {
-    searchQuery,
-    setSearchQuery,
-    searchOpen,
-    setSearchOpen,
-    searchResults,
-    openQuickView,
-  } = useStorefront()
+  const { garage, searchOpen, searchQuery, setSearchOpen, setSearchQuery } = useStorefront()
+  const [hits, setHits] = useState<CatalogSearchHit[]>([])
   const showPanel = searchOpen && searchQuery.trim().length > 0
+
+  useEffect(() => {
+    const query = searchQuery.trim()
+    if (query.length < 2) {
+      setHits([])
+      return
+    }
+    let active = true
+    const timer = window.setTimeout(() => {
+      void searchCatalog(
+        query,
+        garage ? { generationId: garage.generationId, year: garage.year } : undefined,
+      ).then((next) => {
+        if (active) setHits(next)
+      })
+    }, 250)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [garage, searchQuery])
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -30,7 +48,7 @@ export function SearchAutocomplete({ inline = false }: { inline?: boolean }) {
   return (
     <div className="ds-search" ref={panelRef}>
       <label className="sr-only" htmlFor={inputId}>
-        Поиск по демонстрационным товарам
+        Поиск по артикулу, OEM и кросс-номерам
       </label>
       <Search aria-hidden className="ds-search-icon" size={16} />
       <input
@@ -41,7 +59,7 @@ export function SearchAutocomplete({ inline = false }: { inline?: boolean }) {
           setSearchOpen(true)
         }}
         onFocus={() => setSearchOpen(true)}
-        placeholder="Название, OEM, кросс, бренд или модель"
+        placeholder="Артикул, OEM или кросс-номер"
         value={searchQuery}
       />
       {searchQuery ? (
@@ -61,36 +79,35 @@ export function SearchAutocomplete({ inline = false }: { inline?: boolean }) {
       {showPanel ? (
         <div className={inline ? 'ds-search-panel ds-search-panel-inline' : 'ds-search-panel'} role="listbox">
           <div className="ds-caption flex items-center justify-between px-3 py-2">
-            <span>Демо-результаты: {searchResults.length}</span>
+            <span>Найдено: {hits.length}</span>
             <button className="ds-btn-ghost" onClick={() => setSearchOpen(false)} type="button">
               Закрыть
             </button>
           </div>
-          {searchResults.length > 0 ? (
-            searchResults.map((product) => (
-              <button
+          {hits.length > 0 ? (
+            hits.map((product) => (
+              <Link
                 key={product.id}
                 className="ds-search-item"
-                onClick={() => openQuickView(product.id)}
-                type="button"
+                href={product.href}
+                onClick={() => setSearchOpen(false)}
               >
                 <span className="min-w-0">
-                  <span className="ds-oem ds-oem-chip">OEM {product.oem}</span>
-                  <span className="ds-product-name mt-1 block truncate">{product.name}</span>
-                  <span className="ds-caption block truncate">
-                    {product.brand} · {product.vehicleName}
+                  <span className="ds-oem ds-oem-chip">
+                    {product.oemNumber ? `OEM ${product.oemNumber}` : product.shopArticle || 'Без номера'}
                   </span>
+                  <span className="ds-product-name mt-1 block truncate">{product.title}</span>
                 </span>
-                <span className="shrink-0 text-right">
-                  <span className="ds-small font-extrabold">{formatPrice(product.price)}</span>
-                  <span className="ds-caption block">демо-цена</span>
+                <span className="ds-small shrink-0 font-extrabold">
+                  {product.priceRub != null ? formatRub(product.priceRub) : formatMoney(product.price)}
                 </span>
-              </button>
+              </Link>
             ))
           ) : (
             <p className="ds-small px-4 py-6 text-center text-[var(--ds-text-secondary)]">
-              По запросу «{searchQuery.trim()}» в демонстрационных данных ничего нет. Проверьте OEM
-              без пробелов.
+              {searchQuery.trim().length < 2
+                ? 'Введите хотя бы 2 символа.'
+                : `По запросу «${searchQuery.trim()}» опубликованных товаров нет.`}
             </p>
           )}
         </div>

@@ -72,9 +72,11 @@ export function AddToCart({ product }: Props) {
       const existingQuantity = existingItem.quantity
 
       if (product.enableVariants) {
-        return existingQuantity >= (selectedVariant?.inventory || 0)
+        if (selectedVariant?.inventory == null) return false
+        return existingQuantity >= selectedVariant.inventory
       }
-      return existingQuantity >= (product.inventory || 0)
+      if (product.inventory == null) return false
+      return existingQuantity >= product.inventory
     }
 
     if (product.enableVariants) {

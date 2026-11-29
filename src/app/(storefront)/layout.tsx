@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
+import { CommerceProviders } from '@/providers'
 import { ThemeProvider } from '@/providers/Theme'
 import { InitTheme } from '@/providers/Theme/InitTheme'
 import { GeistMono } from 'geist/font/mono'
@@ -11,7 +12,7 @@ import '@/design-system/styles.css'
 import '../(app)/globals.css'
 
 export const metadata: Metadata = {
-  description: 'Демонстрационная витрина магазина запчастей Jeep.',
+  description: 'Магазин запчастей Jeep.',
   robots: {
     follow: false,
     googleBot: {
@@ -45,7 +46,9 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
         <link href="/favicon.svg" rel="icon" type="image/svg+xml" />
       </head>
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <CommerceProviders>{children}</CommerceProviders>
+        </ThemeProvider>
       </body>
     </html>
   )

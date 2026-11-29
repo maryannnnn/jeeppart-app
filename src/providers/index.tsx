@@ -7,43 +7,55 @@ import { HeaderThemeProvider } from './HeaderTheme'
 import { ThemeProvider } from './Theme'
 import { SonnerProvider } from '@/providers/Sonner'
 
+export function CommerceProviders({ children }: { children: React.ReactNode }) {
+  return (
+    <AuthProvider>
+      <HeaderThemeProvider>
+        <SonnerProvider />
+        <EcommerceProvider
+          enableVariants={true}
+          api={{
+            cartsFetchQuery: {
+              depth: 2,
+              populate: {
+                products: {
+                  slug: true,
+                  title: true,
+                  catalogPath: true,
+                  gallery: true,
+                  inventory: true,
+                  shopArticle: true,
+                  oemNumber: true,
+                  priceInUSD: true,
+                  priceInRUB: true,
+                },
+                variants: {
+                  title: true,
+                  inventory: true,
+                  priceInUSD: true,
+                },
+              },
+            },
+          }}
+          paymentMethods={[
+            stripeAdapterClient({
+              publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
+            }),
+          ]}
+        >
+          {children}
+        </EcommerceProvider>
+      </HeaderThemeProvider>
+    </AuthProvider>
+  )
+}
+
 export const Providers: React.FC<{
   children: React.ReactNode
 }> = ({ children }) => {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <HeaderThemeProvider>
-          <SonnerProvider />
-          <EcommerceProvider
-            enableVariants={true}
-            api={{
-              cartsFetchQuery: {
-                depth: 2,
-                populate: {
-                  products: {
-                    slug: true,
-                    title: true,
-                    gallery: true,
-                    inventory: true,
-                  },
-                  variants: {
-                    title: true,
-                    inventory: true,
-                  },
-                },
-              },
-            }}
-            paymentMethods={[
-              stripeAdapterClient({
-                publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
-              }),
-            ]}
-          >
-            {children}
-          </EcommerceProvider>
-        </HeaderThemeProvider>
-      </AuthProvider>
+      <CommerceProviders>{children}</CommerceProviders>
     </ThemeProvider>
   )
 }

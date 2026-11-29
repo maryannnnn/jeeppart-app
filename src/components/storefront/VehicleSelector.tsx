@@ -1,8 +1,8 @@
 'use client'
 
-import { Button } from '@/design-system'
-import { demoModels, modelsForYear, selectableYears } from '@/components/storefront/data/demo-catalog'
+import { familiesForYear, generationsFor, yearsLabel } from '@/components/storefront/catalog'
 import { useStorefront } from '@/components/storefront/storefront-context'
+import { Button } from '@/design-system'
 
 type VehicleSelectorProps = {
   idPrefix: string
@@ -11,11 +11,10 @@ type VehicleSelectorProps = {
 }
 
 export function VehicleSelector({ idPrefix, layout = 'stack', onApply }: VehicleSelectorProps) {
-  const { draft, setDraft, applyDraft } = useStorefront()
-  const years = selectableYears()
-  const models = modelsForYear(draft.year)
-  const model = models.find((item) => item.id === draft.modelId) ?? models[0]
-  const generations = demoModels.find((item) => item.id === model?.id)?.generations ?? []
+  const { applyDraft, draft, fitment, setDraft } = useStorefront()
+  const families = familiesForYear(fitment, draft.year)
+  const generations = generationsFor(fitment, draft.year, draft.familyId)
+  const family = families.find((item) => item.id === draft.familyId) ?? families[0]
   const generation = generations.find((item) => item.id === draft.generationId) ?? generations[0]
 
   return (
@@ -35,7 +34,7 @@ export function VehicleSelector({ idPrefix, layout = 'stack', onApply }: Vehicle
           onChange={(event) => setDraft({ year: Number(event.target.value) })}
           value={draft.year}
         >
-          {years.map((year) => (
+          {fitment.years.map((year) => (
             <option key={year} value={year}>
               {year}
             </option>
@@ -47,12 +46,12 @@ export function VehicleSelector({ idPrefix, layout = 'stack', onApply }: Vehicle
         <select
           className="ds-select"
           id={`${idPrefix}-model`}
-          onChange={(event) => setDraft({ modelId: event.target.value })}
-          value={model?.id ?? ''}
+          onChange={(event) => setDraft({ familyId: Number(event.target.value) })}
+          value={family?.id ?? ''}
         >
-          {models.map((item) => (
+          {families.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name}
+              {item.title}
             </option>
           ))}
         </select>
@@ -62,42 +61,37 @@ export function VehicleSelector({ idPrefix, layout = 'stack', onApply }: Vehicle
         <select
           className="ds-select"
           id={`${idPrefix}-generation`}
-          onChange={(event) => setDraft({ generationId: event.target.value })}
+          onChange={(event) => setDraft({ generationId: Number(event.target.value) })}
           value={generation?.id ?? ''}
         >
           {generations.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.code} ({item.yearsLabel})
+              {item.generation || item.title} ({yearsLabel(item)})
             </option>
           ))}
         </select>
       </label>
       <Button className="w-full" disabled={!generation} type="submit">
-        Найти запчасти
+        Найти
       </Button>
     </form>
   )
 }
 
 export function GarageDialog() {
-  const { garageOpen, setGarageOpen, resetGarage, garage } = useStorefront()
+  const { garage, garageOpen, resetGarage, setGarageOpen } = useStorefront()
   if (!garageOpen) return null
 
   return (
     <div className="ds-overlay flex items-end justify-center p-4 sm:items-center">
       <button aria-label="Закрыть выбор автомобиля" className="absolute inset-0" onClick={() => setGarageOpen(false)} type="button" />
-      <div
-        aria-labelledby="garage-title"
-        aria-modal="true"
-        className="ds-modal relative z-10 w-full max-w-lg p-5"
-        role="dialog"
-      >
+      <div aria-labelledby="garage-title" aria-modal="true" className="ds-modal relative z-10 w-full max-w-lg p-5" role="dialog">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="ds-h3" id="garage-title">
               Мой гараж
             </h2>
-            <p className="ds-caption mt-1">Выбор сохранится только в этом окне браузера.</p>
+            <p className="ds-caption mt-1">Год, модель и поколение — только те, для которых в каталоге есть запчасти.</p>
           </div>
           <button className="ds-btn ds-btn-ghost" onClick={() => setGarageOpen(false)} type="button">
             Закрыть

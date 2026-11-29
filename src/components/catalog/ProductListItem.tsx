@@ -1,6 +1,7 @@
 import { Media } from '@/components/Media'
 import { Price } from '@/components/Price'
 import type { Product } from '@/payload-types'
+import { formatRub, productHref } from '@/utilities/product-href'
 import Link from 'next/link'
 import React from 'react'
 
@@ -30,7 +31,7 @@ export function ProductListItem({ product }: Props) {
   return (
     <Link
       className="grid grid-cols-[96px_1fr] items-center gap-4 rounded-2xl border p-3 hover:border-primary sm:grid-cols-[120px_1fr_auto]"
-      href={`/products/${product.slug}`}
+      href={productHref(product)}
     >
       {image ? (
         <Media
@@ -42,7 +43,9 @@ export function ProductListItem({ product }: Props) {
         <div className="aspect-square rounded-xl bg-primary/5" />
       )}
       <div className="font-medium">{product.title}</div>
-      {typeof price === 'number' ? (
+      {typeof product.priceInRUB === 'number' ? (
+        <span className="col-span-2 text-sm sm:col-span-1 sm:text-right">{formatRub(product.priceInRUB)}</span>
+      ) : typeof price === 'number' ? (
         <Price amount={price} className="col-span-2 text-sm sm:col-span-1 sm:text-right" />
       ) : (
         <span className="hidden sm:block" />

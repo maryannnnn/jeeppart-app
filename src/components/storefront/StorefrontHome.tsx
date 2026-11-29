@@ -11,6 +11,7 @@ import { ProductQuickView } from '@/components/storefront/ProductQuickView'
 import { ServiceLinks } from '@/components/storefront/ServiceLinks'
 import { SiteFooter } from '@/components/storefront/SiteFooter'
 import { SiteHeader } from '@/components/storefront/SiteHeader'
+import type { CatalogProduct, FitmentData } from '@/components/storefront/catalog'
 import { StorefrontProvider, useStorefront } from '@/components/storefront/storefront-context'
 import { ThemePreviewToolbar } from '@/components/storefront/ThemePreviewToolbar'
 import { ToastNotifications } from '@/components/storefront/ToastNotifications'
@@ -47,9 +48,17 @@ function StorefrontFrame({ categories }: { categories: StorefrontCategoryLink[] 
   )
 }
 
-export function StorefrontHome({ categories }: { categories: StorefrontCategoryLink[] }) {
+export function StorefrontHome({
+  categories,
+  fitment,
+  products,
+}: {
+  categories: StorefrontCategoryLink[]
+  fitment: FitmentData
+  products: CatalogProduct[]
+}) {
   return (
-    <StorefrontProvider>
+    <StorefrontProvider fitment={fitment} products={products}>
       <StorefrontFrame categories={categories} />
     </StorefrontProvider>
   )
