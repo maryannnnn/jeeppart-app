@@ -20,6 +20,9 @@ const nextConfig: NextConfig = {
       {
         pathname: '/api/media/file/**',
       },
+      {
+        pathname: '/media/**',
+      },
     ],
     qualities: [90, 100],
     remotePatterns: [
@@ -34,6 +37,14 @@ const nextConfig: NextConfig = {
     ],
   },
   reactStrictMode: true,
+  async rewrites() {
+    return [
+      {
+        source: '/api/media/file/:path*',
+        destination: '/media/:path*',
+      },
+    ]
+  },
   redirects,
   async headers() {
     return [
